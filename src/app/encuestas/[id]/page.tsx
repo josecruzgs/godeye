@@ -59,7 +59,7 @@ export default async function TableroCampana({ params, searchParams }: { params:
     for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
     return u.toString() ? `?${u}` : "";
   };
-  const [real, enLinea, progreso, dest, aviso, pruebas, voces, limite, otras] = await Promise.all([
+  const [real, enLinea, progreso, dest, aviso, pruebas, voces, limite, otras, lineasTotal] = await Promise.all([
     resultadosLlamadas(c, { conPruebas, contactoIds: seg.contactoIds }),
     hayLlamadasEnCurso(c.id),
     progresoDe(c),
@@ -69,6 +69,7 @@ export default async function TableroCampana({ params, searchParams }: { params:
     catalogoDeVoces(),
     campanasSimultaneas(),
     campanasCorriendo(c.id),
+    simultaneas(),
   ]);
   const opcionesBase = admin ? await segmentos(s.id, {}) : null;
   const h = horarioDe(c);
@@ -120,7 +121,7 @@ export default async function TableroCampana({ params, searchParams }: { params:
             <Dato t="Voz">{c.voz.genero === "M" ? "Masculina" : "Femenina"} · {vocesTxt}{c.voz.voces.length > 1 ? " (una al azar en cada llamada)" : ""}</Dato>
             <Dato t="Horario">{h.texto}</Dato>
             <Dato t="Reintentos">{c.reintentos.intentos <= 1 ? "Sin reintentos" : `Hasta ${c.reintentos.intentos} intentos, cada ${c.reintentos.esperaMin} min`}</Dato>
-            <Dato t="Llamadas a la vez">{c.lineas > 0 ? `${c.lineas} (de ${simultaneas()} líneas)` : `Las líneas libres (hay ${simultaneas()})`}</Dato>
+            <Dato t="Llamadas a la vez">{c.lineas > 0 ? `${c.lineas} (de ${lineasTotal} líneas)` : `Las líneas libres (hay ${lineasTotal})`}</Dato>
             <Dato t="Termina">{[c.meta > 0 && `al hablar con el ${c.meta}%`, c.tope > 0 && `a las ${n(c.tope)} llamadas`].filter(Boolean).join(" o ") || "al acabar la lista"}</Dato>
             <Dato t="Contestador">{c.buzon ? "Si cae en buzón, cuelga sin dejar mensaje" : "Sin detección de contestador"}</Dato>
           </dl>

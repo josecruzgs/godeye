@@ -390,33 +390,46 @@ async function bucleDeMotor(motor: number) {
 }
 
 /**
- * Encuestas: cada 2 minutos registra las llamadas que ya colgaron y marca a los
- * siguientes de cada campaña que esté llamando, en las líneas libres. Es lo que
- * en el sistema original hacía el cron de Vercel, y mantiene vivas las campañas
- * aunque nadie tenga el tablero abierto (el tablero abierto hace lo mismo cada 15 s).
+ * Encuestas: mantiene vivas las campañas aunque nadie tenga el tablero abierto.
+ *
+ * - Cada 5 segundos marca a los siguientes de cada campaña que esté llamando, en
+ *   las líneas libres (una vuelta sin líneas libres son dos consultas a Mongo).
+ * - Registra las llamadas que ya colgaron trayéndolas de ElevenLabs: cada 2
+ *   minutos si está el webhook de fin de llamada (ELEVENLABS_WEBHOOK_SECRET), que
+ *   es quien las registra al momento y esto queda de respaldo; cada 30 segundos
+ *   si no, porque entonces es lo único que libera las líneas.
  *
  * Va con la escucha y no con los motores porque solo necesita salida a
  * internet: no toca AdsPower. Sin agente de voz configurado no hace nada.
  */
-const ENCUESTAS_CADA_MS = 2 * 60_000;
+const ENCUESTAS_MARCAR_MS = 5_000;
+const encuestasRevisarMs = () => (process.env.ELEVENLABS_WEBHOOK_SECRET ? 2 * 60_000 : 30_000);
 
 async function bucleDeEncuestas() {
+  let ultimaRevision = 0;
+  const yaDicho = new Map<string, number>(); // cada 5 s el mismo error llenaba el log: se repite a lo más una vez por minuto
   while (!stopping) {
     if (hayAgenteDeVoz()) {
       try {
-        const r = await importarLlamadasDelAgente({ limite: 40 });
-        const t = await seguirCampanas();
-        if ((r.ok && r.nuevas > 0) || t.marcadas > 0) {
-          console.log(`[encuestas] ${r.ok ? r.nuevas : 0} registradas, ${t.marcadas} marcadas, ${t.campanas} campañas llamando`);
+        let registradas = 0;
+        if (Date.now() - ultimaRevision >= encuestasRevisarMs()) {
+          ultimaRevision = Date.now();
+          const r = await importarLlamadasDelAgente({ limite: 40 });
+          if (r.ok) registradas = r.nuevas;
+          else console.error(`[encuestas] ${r.error}`);
         }
-        for (const e of t.errores) console.error(`[encuestas] ${e}`);
-        if (!r.ok) console.error(`[encuestas] ${r.error}`);
+        const t = await seguirCampanas();
+        if (registradas > 0 || t.marcadas > 0) {
+          console.log(`[encuestas] ${registradas} registradas, ${t.marcadas} marcadas, ${t.campanas} campañas llamando`);
+        }
+        for (const e of t.errores) if (Date.now() - (yaDicho.get(e) ?? 0) > 60_000) { yaDicho.set(e, Date.now()); console.error(`[encuestas] ${e}`); }
+        if (yaDicho.size > 200) yaDicho.clear();
       } catch (err) {
         console.error("[encuestas] error en la pasada:", err);
       }
     }
-    // En pedazos cortos, para que un SIGTERM no espere los dos minutos completos.
-    for (let espera = 0; espera < ENCUESTAS_CADA_MS && !stopping; espera += POLL_INTERVAL_MS) await esperar(POLL_INTERVAL_MS);
+    // En pedazos cortos, para que un SIGTERM no espere la pausa completa.
+    for (let espera = 0; espera < ENCUESTAS_MARCAR_MS && !stopping; espera += Math.min(POLL_INTERVAL_MS, ENCUESTAS_MARCAR_MS)) await esperar(Math.min(POLL_INTERVAL_MS, ENCUESTAS_MARCAR_MS));
   }
 }
 

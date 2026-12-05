@@ -419,7 +419,7 @@ function MotoresCard() {
   );
 }
 
-type EstadoCampanas = { limite: number; corriendo: number; maximo: number; lineas: number };
+type EstadoCampanas = { limite: number; corriendo: number; maximo: number; lineas: number; porSegundo: number; opcionesLineas: number[]; opcionesPorSegundo: number[] };
 
 /**
  * Cuántas campañas de encuesta pueden llamar al mismo tiempo. Como los motores, es capacidad compartida y se aplica al
@@ -443,10 +443,14 @@ function CampanasCard() {
   }, []);
 
   async function elegir(n: number) {
-    setPidiendo(n);
+    await cambiar({ limite: n }, n);
+  }
+
+  async function cambiar(cambio: { limite?: number; lineas?: number; porSegundo?: number }, marca = 0) {
+    setPidiendo(marca);
     setError(null);
     try {
-      await apiFetch("/api/encuestas/ajustes", { method: "PUT", body: JSON.stringify({ limite: n }) });
+      await apiFetch("/api/encuestas/ajustes", { method: "PUT", body: JSON.stringify(cambio) });
       await traer();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -492,6 +496,43 @@ function CampanasCard() {
 
       <p className="font-mono text-[11px] text-ink-muted">
         {!estado ? "Consultando..." : `${estado.corriendo} llamando ahora · límite ${estado.limite}`}
+      </p>
+
+      <div className="flex flex-wrap items-end gap-3 border-t border-hairline pt-4">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="lineas-voz" className="text-xs text-ink-muted">Llamadas simultáneas (todas las campañas)</label>
+          <select
+            id="lineas-voz"
+            value={estado?.lineas ?? ""}
+            disabled={pidiendo !== null || !estado}
+            onChange={(e) => cambiar({ lineas: Number(e.target.value) })}
+            className="rounded-lg border border-hairline bg-page px-3 py-2 text-sm outline-none focus:border-primary disabled:opacity-50"
+          >
+            {/* Si el valor vigente vino del .env y no está en la lista, también se muestra. */}
+            {[...new Set([...(estado?.opcionesLineas ?? []), ...(estado ? [estado.lineas] : [])])].sort((a, b) => a - b).map((n) => (
+              <option key={n} value={n}>{n} a la vez</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="ritmo-voz" className="text-xs text-ink-muted">Llamadas nuevas por segundo</label>
+          <select
+            id="ritmo-voz"
+            value={estado?.porSegundo ?? ""}
+            disabled={pidiendo !== null || !estado}
+            onChange={(e) => cambiar({ porSegundo: Number(e.target.value) })}
+            className="rounded-lg border border-hairline bg-page px-3 py-2 text-sm outline-none focus:border-primary disabled:opacity-50"
+          >
+            {[...new Set([...(estado?.opcionesPorSegundo ?? []), ...(estado ? [estado.porSegundo] : [])])].sort((a, b) => a - b).map((n) => (
+              <option key={n} value={n}>{n} por segundo</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <p className="text-[12px] text-ink-muted">
+        Las simultáneas no deben pasar de lo que permite el plan de ElevenLabs: las que sobran no salen. Las llamadas por
+        segundo, de lo que tenga autorizado la cuenta de Twilio (empieza en 1; se sube en su consola). Se aplica en la
+        siguiente vuelta del motor, sin reiniciar nada.
       </p>
 
       {error && <p className="rounded-xl bg-critical/10 p-3 text-sm text-critical">{error}</p>}

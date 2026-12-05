@@ -99,7 +99,7 @@ export async function guardarConfiguracion(formData: FormData) {
     horario: { desde, hasta, dias },
     reintentos: { intentos: numero(formData.get("intentos"), 1, 10, 3), esperaMin: numero(formData.get("esperaMin"), 5, 24 * 60, 120) },
     buzon: formData.get("buzon") === "on",
-    lineas: numero(formData.get("lineas"), 0, simultaneas(), 0),
+    lineas: numero(formData.get("lineas"), 0, await simultaneas(), 0),
     tope: numero(formData.get("tope"), 0, 1_000_000, 0),
     meta: numero(formData.get("meta"), 0, 100, 0),
   };

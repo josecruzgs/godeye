@@ -22,11 +22,12 @@ export default async function Campanas({ searchParams }: { searchParams: Promise
   const { ok, error } = await searchParams;
   const s = await requireSesion();
   const campanas = await listarCampanas();
-  const [resumen, limite, aviso, voces] = await Promise.all([
+  const [resumen, limite, aviso, voces, lineas] = await Promise.all([
     resumenDeCampanas(campanas.map((c) => c.id)),
     campanasSimultaneas(),
     avisoDeVoz(),
     catalogoDeVoces(),
+    simultaneas(),
   ]);
   const nombreVoz = new Map(voces.map((v) => [v.id, v.nombre]));
   const corriendo = campanas.filter((c) => c.estado === "CORRIENDO").length;
@@ -40,7 +41,7 @@ export default async function Campanas({ searchParams }: { searchParams: Promise
       <PageHeader
         icon={<PhoneCall className="h-4 w-4" />}
         title="Campañas de encuesta"
-        subtitle={`Cada campaña tiene su guion, su voz, su horario y su lista de a quién llamar · ${corriendo} de ${limite} ${limite === 1 ? "campaña" : "campañas"} llamando a la vez · ${simultaneas()} líneas`}
+        subtitle={`Cada campaña tiene su guion, su voz, su horario y su lista de a quién llamar · ${corriendo} de ${limite} ${limite === 1 ? "campaña" : "campañas"} llamando a la vez · ${lineas} líneas`}
         right={
           s.admin ? (
             <Link href="/encuestas/base" className={BTN}>

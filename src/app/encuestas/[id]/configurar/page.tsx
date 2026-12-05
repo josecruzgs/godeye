@@ -29,7 +29,7 @@ export default async function Configurar({ params, searchParams }: { params: Pro
   const c = await leerCampana(id);
   if (!c) notFound();
   const voces = await catalogoDeVoces();
-  const lineas = simultaneas();
+  const lineas = await simultaneas();
   const todoElDia = c.horario.desde <= 0 && c.horario.hasta >= 24;
 
   return (

@@ -9,7 +9,10 @@ import { CLIENTE_HOME, clienteCanOpenPage, clienteCanReadApi, isClienteRole } fr
 // /api/encuestas/v1 es la API de Encuestas para otra plataforma: no trae
 // cookie, entra con `Authorization: Bearer <INTEGRACION_TOKEN>`, y sin ese
 // token configurado contesta 503 (src/lib/encuestas/integracion.ts).
-const PUBLIC_PREFIXES = ["/share", "/api/public", "/login", "/api/auth/login", "/api/auth/logout", "/api/encuestas/v1"];
+//
+// /api/encuestas/elevenlabs es el webhook de fin de llamada: tampoco trae cookie,
+// lo firma ElevenLabs y la ruta verifica la firma (ELEVENLABS_WEBHOOK_SECRET).
+const PUBLIC_PREFIXES = ["/share", "/api/public", "/login", "/api/auth/login", "/api/auth/logout", "/api/encuestas/v1", "/api/encuestas/elevenlabs"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
