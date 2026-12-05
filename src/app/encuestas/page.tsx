@@ -57,7 +57,7 @@ export default async function Campanas({ searchParams }: { searchParams: Promise
           <b className="text-critical">Las llamadas no están saliendo.</b> {aviso.texto} <span className="text-ink-muted">(desde el {fechaHoraCorta(new Date(aviso.desde))})</span>
         </p>
       )}
-      {!hayAgenteDeVoz() && <p className="rounded-xl bg-warning/10 px-4 py-3 text-[13px] text-warning">Falta conectar ElevenLabs (ELEVENLABS_API_KEY y ELEVENLABS_NUMERO_ID en el .env del servidor): sin eso ninguna campaña puede llamar.</p>}
+      {!hayAgenteDeVoz() && <p className="rounded-xl bg-warning/10 px-4 py-3 text-[13px] text-warning">Falta conectar ElevenLabs (ELEVENLABS_API_KEY en el .env del servidor; los números se eligen en Ajustes): sin eso ninguna campaña puede llamar.</p>}
       <Seguir activo={corriendo > 0 || enLinea > 0} enLinea={enLinea} />
 
       {s.admin && (

@@ -34,7 +34,50 @@ import { sincronizarAgente, ARMADO } from "./guion";
  * en el mismo arranque.
  */
 const API = "https://api.elevenlabs.io/v1/convai";
-const numeroId = () => process.env.ELEVENLABS_NUMERO_ID ?? "";
+/**
+ * DESDE QUÉ NÚMEROS SE LLAMA. Los elige un admin en /ajustes entre los que tiene importados ElevenLabs (Phone Numbers);
+ * si nadie los ha elegido, ELEVENLABS_NUMERO_ID (uno, o varios separados por coma). Con varios, las llamadas se turnan
+ * entre ellos: así ningún número carga con todo el volumen (un número que marca miles de veces termina marcado como spam).
+ */
+const CLAVE_NUMEROS = "numeros_salida";
+let cacheNumeros: { en: number; ids: string[] } | null = null;
+async function numerosDeSalida(): Promise<string[]> {
+  if (cacheNumeros && Date.now() - cacheNumeros.en < 30_000) return cacheNumeros.ids;
+  await dbConnect();
+  let ids: string[] = [];
+  try {
+    const v = JSON.parse((await leerConfig(CLAVE_NUMEROS))?.valor ?? "[]");
+    if (Array.isArray(v)) ids = v.filter((x): x is string => typeof x === "string" && !!x);
+  } catch { /* valor roto: se usa el del .env */ }
+  if (!ids.length) ids = (process.env.ELEVENLABS_NUMERO_ID ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  cacheNumeros = { en: Date.now(), ids };
+  return ids;
+}
+let turnoDeNumero = 0;
+async function numeroParaLlamada() {
+  const ids = await numerosDeSalida();
+  return ids.length ? ids[turnoDeNumero++ % ids.length] : "";
+}
+export async function numerosElegidos() {
+  cacheNumeros = null;
+  return numerosDeSalida();
+}
+export async function fijarNumerosDeSalida(ids: string[]) {
+  await dbConnect();
+  await guardarConfig(CLAVE_NUMEROS, JSON.stringify(ids));
+  cacheNumeros = null;
+}
+export type NumeroDeSalida = { id: string; numero: string; etiqueta: string | null; proveedor: string | null; agente: string | null };
+/** Los números que tiene importados ElevenLabs (de ahí se eligen). */
+export async function numerosDeElevenLabs(): Promise<NumeroDeSalida[]> {
+  if (!hayAgenteDeVoz()) return [];
+  const r = await fetch(`${API}/phone-numbers`, { headers: llaves(), cache: "no-store" }).catch(() => null);
+  if (!r?.ok) return [];
+  const lista = (await r.json().catch(() => [])) as { phone_number_id?: string; phone_number?: string; label?: string; provider?: string; assigned_agent?: { agent_name?: string } | null }[];
+  return (Array.isArray(lista) ? lista : [])
+    .filter((n) => n.phone_number_id && n.phone_number)
+    .map((n) => ({ id: n.phone_number_id!, numero: n.phone_number!, etiqueta: n.label ?? null, proveedor: n.provider ?? null, agente: n.assigned_agent?.agent_name ?? null }));
+}
 /** ¿Está conectado ElevenLabs? Cada campaña tiene su agente; aquí solo se necesita la llave. */
 export const hayAgenteDeVoz = () => !!process.env.ELEVENLABS_API_KEY;
 const llaves = () => ({ "xi-api-key": process.env.ELEVENLABS_API_KEY ?? "" });
@@ -356,7 +399,8 @@ export async function llamarConAgente(
   { campana: c, prueba = true, operadorId = null, destinatarioId = null }: { campana: Campana; prueba?: boolean; operadorId?: string | null; destinatarioId?: Types.ObjectId | null },
 ) {
   if (!hayAgenteDeVoz()) return { ok: false as const, error: "Falta la llave de ElevenLabs (ELEVENLABS_API_KEY)." };
-  if (!numeroId()) return { ok: false as const, error: "Falta decir desde qué número se llama (ELEVENLABS_NUMERO_ID)." };
+  const desde = await numeroParaLlamada();
+  if (!desde) return { ok: false as const, error: "Falta elegir desde qué número se llama (en Ajustes, o ELEVENLABS_NUMERO_ID)." };
   if (!c.agenteId) return { ok: false as const, error: "Esta campaña todavía no tiene su asistente en ElevenLabs: guarda su configuración o su guion para crearla." };
   if (esDemo(c)) return { ok: false as const, error: "Es una campaña de demostración: no se llama con ella." };
   const digitos = telefono.replace(/\D/g, "");
@@ -389,7 +433,7 @@ export async function llamarConAgente(
       headers: { ...llaves(), "Content-Type": "application/json" },
       // Si nadie contesta, se cuelga a los 20 s de timbrar: antes de que entre el buzón (en México suele entrar a los 25-30 s).
       body: JSON.stringify({
-        agent_id: c.agenteId, agent_phone_number_id: numeroId(), to_number: e164,
+        agent_id: c.agenteId, agent_phone_number_id: desde, to_number: e164,
         telephony_call_config: { ringing_timeout_secs: timbreSeg() },
         ...(voz ? { conversation_initiation_client_data: { conversation_config_override: { tts: { voice_id: voz } } } } : {}),
       }),

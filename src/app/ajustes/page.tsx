@@ -419,7 +419,8 @@ function MotoresCard() {
   );
 }
 
-type EstadoCampanas = { limite: number; corriendo: number; maximo: number; lineas: number; porSegundo: number; opcionesLineas: number[]; opcionesPorSegundo: number[] };
+type EstadoCampanas = { limite: number; corriendo: number; maximo: number; lineas: number; porSegundo: number; opcionesLineas: number[]; opcionesPorSegundo: number[];
+  numeros: { id: string; numero: string; etiqueta: string | null; agente: string | null }[]; elegidos: string[] };
 
 /**
  * Cuántas campañas de encuesta pueden llamar al mismo tiempo. Como los motores, es capacidad compartida y se aplica al
@@ -446,7 +447,7 @@ function CampanasCard() {
     await cambiar({ limite: n }, n);
   }
 
-  async function cambiar(cambio: { limite?: number; lineas?: number; porSegundo?: number }, marca = 0) {
+  async function cambiar(cambio: { limite?: number; lineas?: number; porSegundo?: number; numeros?: string[] }, marca = 0) {
     setPidiendo(marca);
     setError(null);
     try {
@@ -534,6 +535,29 @@ function CampanasCard() {
         segundo, de lo que tenga autorizado la cuenta de Twilio (empieza en 1; se sube en su consola). Se aplica en la
         siguiente vuelta del motor, sin reiniciar nada.
       </p>
+
+      <div className="flex flex-col gap-2 border-t border-hairline pt-4">
+        <p className="text-xs text-ink-muted">Números desde los que se llama (los que tiene importados ElevenLabs). Con varios, se turnan.</p>
+        {estado && !estado.numeros.length && <p className="text-[13px] text-warning">ElevenLabs no devolvió números: impórtalos en ElevenLabs → Phone Numbers.</p>}
+        {estado?.numeros.map((n) => {
+          const marcado = estado.elegidos.includes(n.id);
+          const mx = n.numero.startsWith("+52");
+          return (
+            <label key={n.id} className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={marcado}
+                disabled={pidiendo !== null || (marcado && estado.elegidos.length === 1)}
+                onChange={() => cambiar({ numeros: marcado ? estado.elegidos.filter((x) => x !== n.id) : [...estado.elegidos, n.id] })}
+                className="h-4 w-4 accent-primary"
+              />
+              <span className="font-mono">{n.numero}</span>
+              <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${mx ? "bg-primary/15 text-primary" : "bg-warning/15 text-warning"}`}>{mx ? "México" : "Extranjero"}</span>
+              <span className="text-[12px] text-ink-muted">{n.etiqueta}{n.agente ? ` · contesta «${n.agente}» si devuelven la llamada` : ""}</span>
+            </label>
+          );
+        })}
+      </div>
 
       {error && <p className="rounded-xl bg-critical/10 p-3 text-sm text-critical">{error}</p>}
     </Card>
