@@ -13,6 +13,7 @@ import { Carta, Kpi, Barra, Pastilla, Aviso, n, INPUT, LABEL, BTN, BTN_PRIMARY }
 import PageHeader from "@/components/ui/PageHeader";
 import Seguir from "@/components/encuestas/Seguir";
 import Platica from "@/components/encuestas/Platica";
+import BotonEnviar from "@/components/encuestas/BotonEnviar";
 import { BRAND_NAME } from "@/lib/brand";
 import {
   llamarNumero, traerLlamadas, subirBase, iniciarCampana, pausarCampana, terminarCampana, eliminarCampana, agregarDeMiBase, quitarPendientes,
@@ -158,19 +159,23 @@ export default async function TableroCampana({ params, searchParams }: { params:
             {(c.estado === "BORRADOR" || c.estado === "PAUSADA" || c.estado === "TERMINADA") && (
               <form action={iniciarCampana}>
                 <input type="hidden" name="campana" value={c.id} />
-                <button disabled={!conAgente || sinLugar} className={BTN_PRIMARY}><Play className="h-4 w-4" /> {c.estado === "BORRADOR" ? "Iniciar campaña" : "Reanudar"}</button>
+                <BotonEnviar disabled={!conAgente || sinLugar} className={BTN_PRIMARY}><Play className="h-4 w-4" /> {c.estado === "BORRADOR" ? "Iniciar campaña" : "Reanudar"}</BotonEnviar>
               </form>
+            )}
+            {/* Donde estaba «Reanudar» queda un rótulo que no hace nada: un segundo clic ahí no pausa la campaña recién reanudada. */}
+            {llamando && (
+              <span aria-disabled className={`${BTN_PRIMARY} pointer-events-none opacity-60`}><Play className="h-4 w-4" /> Llamando</span>
             )}
             {llamando && (
               <form action={pausarCampana}>
                 <input type="hidden" name="campana" value={c.id} />
-                <button className={BTN}><Pause className="h-3.5 w-3.5" /> Pausar</button>
+                <BotonEnviar className={BTN}><Pause className="h-3.5 w-3.5" /> Pausar</BotonEnviar>
               </form>
             )}
             {(llamando || c.estado === "PAUSADA") && (
               <form action={terminarCampana}>
                 <input type="hidden" name="campana" value={c.id} />
-                <button className={`${BTN} !text-critical`}><Square className="h-3.5 w-3.5" /> Terminar</button>
+                <BotonEnviar className={`${BTN} !text-critical`}><Square className="h-3.5 w-3.5" /> Terminar</BotonEnviar>
               </form>
             )}
             {c.estado === "BORRADOR" && deCampana === 0 && (

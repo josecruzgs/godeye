@@ -151,7 +151,10 @@ async function importarDe(c: Campana, limite: number) {
       if (ya) await EncuestaLlamadaModel.updateOne({ _id: ya._id }, { $set: { estado: "NO_SALIO", fin: new Date(), segundos: 0, notas: nota } });
       else await EncuestaLlamadaModel.create({ cuestionarioId: c.id, prueba: !contactoId, estado: "NO_SALIO", externoId: id, ...telefonoDeLlamada(tel, !contactoId), contactoId, inicio: new Date(arranco), fin: new Date(), segundos: 0, notas: nota });
       if (contactoId) await devolverDestinatario(c.id, contactoId);
-      if (fallaDeSistema) await avisarFallaDeVoz(pago ? "PAGO" : "SERVICIO", motivo);
+      // Una sola que no salió mientras las de su misma vuelta sí sonaron es un tropiezo de la plataforma, no la línea caída:
+      // no se avisa a todos (el 2 dic una sola con «500» dejó el aviso puesto tres días con las llamadas saliendo bien).
+      if (pago) await avisarFallaDeVoz("PAGO", motivo, arranco);
+      else if (fallaDeSistema && !(await otraSalioDesde(arranco - 5 * 60_000))) await avisarFallaDeVoz("SERVICIO", motivo, arranco);
       nuevas++;
       continue;
     }
@@ -256,14 +259,22 @@ async function borrarConfig(clave: string) {
  * que lo vea cualquiera que abra el tablero y se quita en cuanto una llamada vuelve a conectar.
  */
 const CLAVE_AVISO = "agente_aviso";
-async function avisarFallaDeVoz(tipo: string, motivo = "") {
+/**
+ * ¿Alguna llamada (de cualquier campaña) sí salió desde ese momento? Cualquier desenlace distinto de «no salió» o «en
+ * curso» quiere decir que a alguien le sonó el teléfono: la línea funciona.
+ */
+async function otraSalioDesde(desde: number) {
+  return !!(await EncuestaLlamadaModel.exists({ inicio: { $gte: new Date(desde) }, estado: { $nin: ["NO_SALIO", "EN_CURSO"] } }));
+}
+/** `cuando`: la hora en que salió la llamada que falló (no la hora en que se notó), para que las que conecten después lo quiten. */
+async function avisarFallaDeVoz(tipo: string, motivo = "", cuando = Date.now()) {
   const ya = await avisoDeVoz();
   const texto = tipo === "PAGO"
     ? "El servicio de voz está rechazando las llamadas por un pago pendiente. Las campañas que llamaban quedaron en pausa y nadie perdió su turno; en cuanto se resuelva, dale «Reanudar» a cada una."
     : /account .* not active|authentication failed|suspend/i.test(motivo)
       ? "La línea telefónica (la cuenta de Twilio del número de salida) está inactiva o suspendida, así que ninguna llamada sale. En cuanto se reactive, el sistema retoma solo."
       : "La plataforma de llamadas no está conectando las llamadas. El sistema sigue probando solo y retoma en cuanto vuelvan a salir.";
-  await guardarConfig(CLAVE_AVISO, JSON.stringify({ tipo, texto, desde: ya?.desde ?? new Date().toISOString() }));
+  await guardarConfig(CLAVE_AVISO, JSON.stringify({ tipo, texto, desde: ya?.desde ?? new Date(cuando).toISOString() }));
   // El pago se resuelve a mano; lo demás se prueba solo: las campañas siguen y marcan de una en una hasta que una vuelva a salir.
   if (tipo === "PAGO") {
     const corriendo = await EncuestaCuestionarioModel.find({ estado: "CORRIENDO" }).select("_id").lean<{ _id: Types.ObjectId }[]>();
